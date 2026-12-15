@@ -13,15 +13,16 @@
  * EXCLUIR PELA PLANILHA: escreva "sim" na coluna "excluido" (não apague a linha).
  * HISTÓRICO: aba "Histórico" registra criações, alterações, exclusões e restaurações (app e planilha).
  * LEMBRETE: e-mail diário às 9h com recebimentos esperados ainda sem registro.
+ * TAGS: coluna "tags" (separe por vírgula).
  * COMPROVANTES: ficam na pasta privada "Comprovantes Pix" do seu Drive (só você abre).
  */
 const TOKEN = 'TROQUE-ESTA-SENHA';
 const ABA = 'Entradas', CFG = 'Config', PASTA = 'Comprovantes Pix';
-const COLS = ['id', 'data', 'hora', 'valor', 'remetente', 'origem', 'conta', 'descricao', 'atualizado_em', 'excluido', 'comprovante'];
+const COLS = ['id', 'data', 'hora', 'valor', 'remetente', 'origem', 'conta', 'descricao', 'atualizado_em', 'excluido', 'comprovante', 'tags'];
 const CATS_PADRAO = ['Trabalho/serviço', 'Venda de produto', 'Aluguel', 'Empréstimo recebido', 'Transferência entre minhas contas', 'Presente/doação', 'Reembolso/ressarcimento', 'Outros'];
 const DIAS_LIXEIRA = 90;
 const HIST = 'Histórico';
-const CAMPOS = [[1, 'date', 'data'], [2, 'time', 'hora'], [3, 'value', 'valor'], [4, 'sender', 'remetente'], [5, 'category', 'origem'], [6, 'account', 'conta'], [7, 'description', 'descrição'], [10, 'proof', 'comprovante']];
+const CAMPOS = [[1, 'date', 'data'], [2, 'time', 'hora'], [3, 'value', 'valor'], [4, 'sender', 'remetente'], [5, 'category', 'origem'], [6, 'account', 'conta'], [7, 'description', 'descrição'], [10, 'proof', 'comprovante'], [11, 'tags', 'tags']];
 
 /* ---------- Instalação ---------- */
 function instalar() {
@@ -199,7 +200,8 @@ function ler_(s) {
   return s.getRange(2, 1, n - 1, COLS.length).getValues().filter(l => l[0]).map(l => ({
     id: String(l[0]), date: dataStr_(l[1]), time: horaStr_(l[2]), value: Number(l[3]) || 0,
     sender: String(l[4]), category: String(l[5]), account: String(l[6]), description: String(l[7]),
-    u: Number(l[8]) || 0, x: excl_(l[9]), proof: String(l[10] || '')
+    u: Number(l[8]) || 0, x: excl_(l[9]), proof: String(l[10] || ''),
+    tags: String(l[11] || '').split(',').map(t => t.trim()).filter(Boolean)
   }));
 }
 
@@ -210,8 +212,10 @@ function gravar_(s, lista) {
   const novos = [], logs = [];
   lista.forEach(e => {
     if (!e || !e.id) return;
+    const tg = Array.isArray(e.tags) ? e.tags.join(', ') : String(e.tags || '');
+    const E2 = Object.assign({}, e, { tags: tg });
     const linha = [e.id, e.date, e.time, Number(e.value) || 0, e.sender || '', e.category || '', e.account || '',
-      e.description || '', Number(e.u) || Date.now(), e.x ? 'sim' : '', e.proof || ''];
+      e.description || '', Number(e.u) || Date.now(), e.x ? 'sim' : '', e.proof || '', tg];
     const i = ids.indexOf(String(e.id));
     if (i < 0) {
       novos.push(linha); ids.push(String(e.id)); us.push(linha[8]);
@@ -220,7 +224,7 @@ function gravar_(s, lista) {
       const old = s.getRange(i + 2, 1, 1, COLS.length).getValues()[0];
       const dif = CAMPOS.map(c => {
         const a = c[1] === 'date' ? dataStr_(old[c[0]]) : c[1] === 'time' ? horaStr_(old[c[0]]) : c[1] === 'value' ? String(Number(old[c[0]]) || 0) : String(old[c[0]] || '').trim();
-        const b = c[1] === 'value' ? String(Number(e.value) || 0) : String(e[c[1]] || '').trim();
+        const b = c[1] === 'value' ? String(Number(e.value) || 0) : String(E2[c[1]] || '').trim();
         return a === b ? null : c[2] + ': ' + a + ' → ' + b;
       }).filter(Boolean);
       const ex0 = excl_(old[9]), ex1 = !!e.x;
