@@ -113,7 +113,7 @@ td.act{white-space:nowrap}td.act button{margin-right:4px}tfoot td{font-weight:75
  <select id="sortBy" aria-label="Ordenar"><option value="new">Mais recentes</option><option value="old">Mais antigas</option><option value="high">Maior valor</option><option value="low">Menor valor</option></select>
  <button class="secondary" id="clearFilters">Limpar filtros</button>
 </div>
-<div class="small" style="margin-bottom:8px" id="histMonth"></div>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label for="filterPeriod" style="margin:0">Mostrar:</label><select id="filterPeriod" style="width:auto"><option value="day">Dia atual</option><option value="fortnight">Quinzenal</option><option value="month" selected>Mensal</option><option value="bimonth">Bimestral</option><option value="quarter">Trimestral</option><option value="semester">Semestral (6 meses)</option><option value="year">Anual</option><option value="all">Todos</option></select><span class="small" id="histMonth"></span></div>
 <div class="actions" style="margin:0 0 12px">
  <button class="green" id="exportCsv">Exportar CSV</button><button class="secondary" id="backup">Baixar backup JSON</button>
  <button class="secondary" id="restoreBtn">Restaurar backup</button><input type="file" id="restoreFile" accept=".json,application/json" hidden>
@@ -238,9 +238,13 @@ $('summaryDate').value=todayStr();$('filterMonth').value=todayStr().slice(0,7);$
 const fillForm=()=>{$('date').value=todayStr();$('time').value=nowTime()};fillForm();
 const curMonth=()=>$('filterMonth').value||todayStr().slice(0,7);
 
+function histRange(){
+ const p=$('filterPeriod').value;if(p==='all')return null;if(p==='day')return[todayStr(),todayStr()];
+ const m=$('filterMonth').value;return periodRange(m&&m!==todayStr().slice(0,7)?m+'-01':todayStr(),p);
+}
 function filtered(){
- const q=$('search').value.trim().toLocaleLowerCase('pt-BR'),m=$('filterMonth').value,c=$('filterCategory').value,tg=$('filterTag').value,s=$('sortBy').value,k=e=>e.date+(e.time||'');
- const l=vis().filter(e=>(!q||[e.sender,e.category,e.description,e.account,...(e.tags||[])].join(' ').toLocaleLowerCase('pt-BR').includes(q))&&(!m||e.date.startsWith(m))&&(!c||e.category===c)&&(!tg||hasTag(e,tg)));
+ const q=$('search').value.trim().toLocaleLowerCase('pt-BR'),R=histRange(),c=$('filterCategory').value,tg=$('filterTag').value,s=$('sortBy').value,k=e=>e.date+(e.time||'');
+ const l=vis().filter(e=>(!q||[e.sender,e.category,e.description,e.account,...(e.tags||[])].join(' ').toLocaleLowerCase('pt-BR').includes(q))&&(!R||(e.date>=R[0]&&e.date<=R[1]))&&(!c||e.category===c)&&(!tg||hasTag(e,tg)));
  if(s==='old')l.sort((a,b)=>k(a).localeCompare(k(b)));else if(s==='high')l.sort((a,b)=>b.value-a.value);else if(s==='low')l.sort((a,b)=>a.value-b.value);else l.sort((a,b)=>k(b).localeCompare(k(a)));
  return l;
 }
@@ -291,7 +295,7 @@ function update(){
  const month=curMonth(),mt=sum(vis().filter(e=>e.date.startsWith(month))),ref=Number(cfg.ref)||0;
  $('referenceLabel').textContent='Entradas registradas em '+month.split('-').reverse().join('/');$('referenceValue').textContent=money(mt);
  $('referenceBar').style.width=(ref>0?Math.min(100,mt/ref*100):0)+'%';$('referenceBar').style.background=ref>0&&mt>=ref?'#c47b12':'#1d8b58';
- $('histMonth').textContent=$('filterMonth').value?'Mês: '+month.split('-').reverse().join('/'):'Todos os meses';
+ {const R=histRange();$('histMonth').textContent=R?(R[0]===R[1]?brDate(R[0]):brDate(R[0])+' a '+brDate(R[1])):'Todos os períodos'}
  render();byCategory();byTagRender();chart(month.slice(0,4),month);periodSummary();
  const dl=$('senders'),da=$('accounts');dl.innerHTML=da.innerHTML='';
  [...new Set(vis().map(e=>e.sender))].slice(0,60).forEach(v=>opt(dl,v));[...new Set(vis().map(e=>e.account).filter(Boolean))].forEach(v=>opt(da,v));
@@ -473,9 +477,10 @@ function editEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;openSec('
 function dupEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;resetForm();openSec('sForm');load(e);fillForm();$('proofInfo').textContent='';$('formTitle').textContent='📋 Nova entrada (duplicada)'}
 function deleteEntry(id){const e=entries.find(x=>x.id===id);if(!e||!confirm('Excluir a entrada de '+money(e.value)+' de '+e.sender+' em '+brDate(e.date)+'?'))return;e.x=true;e.u=Date.now();e.d=1;mutate()}
 $('cancelEdit').onclick=resetForm;$('clearForm').onclick=()=>setTimeout(resetForm,0);
-['search','filterMonth','filterCategory','filterTag','sortBy'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',update));
-$('allMonths').onclick=()=>{$('filterMonth').value='';update()};
-$('clearFilters').onclick=()=>{$('search').value='';$('filterCategory').value='';$('filterTag').value='';$('sortBy').value='new';update()};
+$('filterMonth').addEventListener('change',()=>{if($('filterPeriod').value==='all'&&$('filterMonth').value)$('filterPeriod').value='month'});
+['search','filterMonth','filterPeriod','filterCategory','filterTag','sortBy'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',update));
+$('allMonths').onclick=()=>{$('filterMonth').value='';$('filterPeriod').value='all';update()};
+$('clearFilters').onclick=()=>{$('search').value='';$('filterCategory').value='';$('filterTag').value='';$('filterPeriod').value='month';$('sortBy').value='new';update()};
 $('refInput').onchange=()=>{const v=Number($('refInput').value);cfg.ref=v>=0?v:5000;$('refInput').value=cfg.ref;persist();update()};
 
 /* período */
